@@ -1,0 +1,100 @@
+name: Create new Cylc environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      env_name:
+        description: Name for this env
+        required: true
+      cylc_flow_version:
+        description: Cylc flow release.
+        required: false
+        default: ''
+      cylc_uiserver_version:
+        description: Cylc uiserver release.
+        required: false
+        default: ''
+      cylc_rose_version:
+        description: Cylc rose release.
+        required: false
+        default: ''
+      metomi_rose_version:
+        description: Rose release.
+        required: false
+        default: ''
+      python_version:
+        description: Python release.
+        required: false
+        default: 'python=3.14'
+      extra_dependencies:
+        description: Space delimited conda package specs to add to the env.
+        required: false
+        default: 'numpy>=2 cpython netCDF4 pyyaml pytz sudospawner jupyterlab'
+        # conda-pack \
+
+defaults:
+  run:
+    shell: bash -elo pipefail {0}"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Configure git  # Needed by the odd test
+        uses: cylc/release-actions/configure-git@v1
+
+      - name: setup micromamba
+        uses: mamba-org/setup-micromamba@v3
+
+      - name: install conda utils
+        run: |
+          conda create -n utils -c conda-forge conda-lock # conda-pack
+
+      - name: create env spec
+        run: |
+          echo > cylc-env.yml <<__HERE__
+          name: ${{ inputs.env_name }}
+          channels:
+            - conda-forge
+          dependencies:
+            - cylc-flow=${{ inputs.cylc_flow_version }}
+            - cylc-uiserver=${{ inputs.cylc_uiserver_version }}
+            - cylc-rose=${{ inputs.cylc_rose_version }}
+            - metomi-rose=${{ inputs.metomi_rose_version }}
+            - python=${{ inputs.python_version }}
+          __HERE__
+          for dependency in ${{ inputs.extra_dependencies }}; do
+            echo "  - $dependency" >> cylc-env.yml
+          done
+          cat cylc-env.yml
+
+      - name: build env
+        run: |
+          micromamba run -n conda-utils conda-lock \
+            lock \
+            --file cylc-env.yml \
+            -p linux-64 -p linux-aarch64 \
+            --file "${{ inputs.env_name }}-lock.yml"
+          git add ${{ inputs.env_name}}-lock.yml
+          git commit -m 'add env ${{ inputs.env_name }}'
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_BRANCH: master
+          TITLE: 'Add environment'
+          BODY: |
+            Add new environment.
+          ASSIGNEE: ${{ github.triggering_actor }}
+        run: |
+          gh pr create \
+            -R "$GITHUB_REPOSITORY" \
+            -H "$HEAD_BRANCH" \
+            -B "$BASE_BRANCH" \
+            -t "$TITLE" \
+            -b "$BODY" \
+            -a "$ASSIGNEE" \
+            -r "$ASSIGNEE"
