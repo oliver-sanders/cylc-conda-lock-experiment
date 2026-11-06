@@ -51,11 +51,11 @@ jobs:
 
       - name: install conda utils
         run: |
-          conda create -n conda-utils -c conda-forge conda-lock # conda-pack
+          micromamba create -n conda-utils -c conda-forge conda-lock # conda-pack
 
       - name: create env spec
         run: |
-          echo > cylc-env.yml <<__HERE__
+          echo > cylc-env.yml <<'__HERE__'
           name: ${{ inputs.env_name }}
           channels:
             - conda-forge
