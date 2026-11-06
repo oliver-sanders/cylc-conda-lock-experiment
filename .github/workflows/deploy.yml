@@ -77,8 +77,8 @@ jobs:
           micromamba run -n conda-utils conda-lock \
             lock \
             --file cylc-env.yml \
-            -p linux-64 -p linux-aarch64 \
-            --file "${{ inputs.env_name }}-lock.yml"
+            --lockfile "${{ inputs.env_name }}-lock.yml" \
+            -p linux-64 -p linux-aarch64
           git add ${{ inputs.env_name}}-lock.yml
           git commit -m 'add env ${{ inputs.env_name }}'
 
