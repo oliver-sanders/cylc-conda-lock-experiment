@@ -25,7 +25,7 @@ on:
       python_version:
         description: Python release.
         required: false
-        default: 'python=3.14'
+        default: '3.14'
       extra_dependencies:
         description: Space delimited conda package specs to add to the env.
         required: false
