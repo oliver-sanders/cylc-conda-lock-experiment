@@ -39,12 +39,18 @@ defaults:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      HEAD_BRANCH: update-ui-${{ github.run_number }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
 
       - name: Configure git  # Needed by the odd test
         uses: cylc/release-actions/configure-git@v1
+
+      - name: Create Branch
+        run: |
+          git checkout -b "${HEAD_BRANCH}"
 
       - name: setup micromamba
         uses: mamba-org/setup-micromamba@v3
@@ -81,6 +87,10 @@ jobs:
             -p linux-64 -p linux-aarch64
           git add ${{ inputs.env_name}}-lock.yml
           git commit -m 'add env ${{ inputs.env_name }}'
+
+      - name: push
+        run: |
+          git push origin "$HEAD_BRANCH"
 
       - name: Create pull request
         env:
