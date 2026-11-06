@@ -55,7 +55,7 @@ jobs:
 
       - name: create env spec
         run: |
-          echo > cylc-env.yml <<'__HERE__'
+          cat > cylc-env.yml <<'__HERE__'
           name: ${{ inputs.env_name }}
           channels:
             - conda-forge
