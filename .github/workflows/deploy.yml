@@ -51,7 +51,7 @@ jobs:
 
       - name: install conda utils
         run: |
-          conda create -n utils -c conda-forge conda-lock # conda-pack
+          conda create -n conda-utils -c conda-forge conda-lock # conda-pack
 
       - name: create env spec
         run: |
