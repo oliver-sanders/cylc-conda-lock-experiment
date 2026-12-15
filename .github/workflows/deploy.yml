@@ -25,12 +25,11 @@ on:
       python_version:
         description: Python release.
         required: false
-        default: '3.14'
+        default: ''
       extra_dependencies:
         description: Space delimited conda package specs to add to the env.
         required: false
-        default: 'numpy>=2 cpython netCDF4 pyyaml pytz sudospawner jupyterlab'
-        # conda-pack \
+        default: 'numpy>=2 cpython netCDF4 pyyaml pytz sudospawner jupyterlab conda-pack'
 
 defaults:
   run:
@@ -44,26 +43,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      HEAD_BRANCH: update-ui-${{ github.run_number }}
+      HEAD_BRANCH: build-${{ github.run_number }}
     steps:
-      - name: Checkout repo
+      - name: checkout repo
         uses: actions/checkout@v7
 
-      - name: Configure git  # Needed by the odd test
+      - name: configure git
         uses: cylc/release-actions/configure-git@v1
 
-      - name: Create Branch
+      - name: create branch
         run: |
           git checkout -b "${HEAD_BRANCH}"
 
-      - name: setup micromamba
-        uses: mamba-org/setup-micromamba@v3
-
-      - name: install conda utils
-        run: |
-          micromamba create -n conda-utils -c conda-forge conda-lock # conda-pack
-
-      - name: create env spec
+      - name: create spec
         run: |
           cat > cylc-env.yml <<'__HERE__'
           name: ${{ inputs.env_name }}
@@ -82,14 +74,19 @@ jobs:
           done
           cat cylc-env.yml
 
-      - name: build env
+      - name: build
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: cylc-env.yml
+          init-shell: bash
+          cache-environment: false
+          post-cleanup: 'all'
+
+      - name: export env
         run: |
-          micromamba run -n conda-utils conda-lock \
-            lock \
-            --file cylc-env.yml \
-            --lockfile "${{ inputs.env_name }}-lock.yml" \
-            -p linux-64 -p linux-aarch64
-          git add ${{ inputs.env_name}}-lock.yml
+          mkdir -p envs
+          micromamba env export > "envs/${{ inputs.env_name }}.yml"
+          git add "envs/${{ inputs.env_name }}.yml"
           git commit -m 'add env ${{ inputs.env_name }}'
 
       - name: push
