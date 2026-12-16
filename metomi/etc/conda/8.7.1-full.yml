@@ -1,0 +1,5 @@
+name: ENV_NAME_FULL
+channels:
+dependencies:
+
+prefix: "/home/runner/micromamba/envs/ENV_NAME_FULL"
