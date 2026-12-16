@@ -26,10 +26,6 @@ on:
         description: Python release.
         required: false
         default: ''
-      extra_dependencies:
-        description: Space delimited conda package specs to add to the env.
-        required: false
-        default: 'numpy>=2 cpython netCDF4 pyyaml pytz sudospawner jupyterlab conda-pack'
 
 defaults:
   run:
@@ -44,6 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HEAD_BRANCH: build-${{ github.run_number }}
+      ENV_NAME_FULL: ${{ inputs.env_name }}-full
+      ENV_NAME_CLIENT: ${{ inputs.env_name }}-client
+      ENV_NAME_ECMWF: ${{ inputs.env_name }}-ecmwf
+      ENV_DIR: metomi/etc/conda
     steps:
       - name: checkout repo
         uses: actions/checkout@v7
@@ -52,45 +52,113 @@ jobs:
         uses: cylc/release-actions/configure-git@v1
 
       - name: create branch
-        run: |
-          git checkout -b "${HEAD_BRANCH}"
+        run: git checkout -b "${HEAD_BRANCH}"
 
-      - name: create spec
-        run: |
-          cat > cylc-env.yml <<'__HERE__'
-          name: ${{ inputs.env_name }}
-          channels:
-            - conda-forge
-          dependencies:
-            - cylc-flow=${{ inputs.cylc_flow_version }}
-            - cylc-uiserver=${{ inputs.cylc_uiserver_version }}
-            - cylc-rose=${{ inputs.cylc_rose_version }}
-            - metomi-rose=${{ inputs.metomi_rose_version }}
-            - python=${{ inputs.python_version }}
-          __HERE__
-          read -r -a dependencies <<< '${{ inputs.extra_dependencies }}'
-          for dependency in ${dependencies[@]}; do
-            echo "  - $dependency" >> cylc-env.yml
-          done
-          cat cylc-env.yml
-
-      - name: build
+      - name: setup micromamba
         uses: mamba-org/setup-micromamba@v3
         with:
-          environment-file: cylc-env.yml
           init-shell: bash
           cache-environment: false
           post-cleanup: 'all'
 
-      - name: export env
+      - name: define - full
         run: |
-          mkdir -p envs
-          micromamba env export > "envs/${{ inputs.env_name }}.yml"
-          git add "envs/${{ inputs.env_name }}.yml"
-          git commit -m 'add env ${{ inputs.env_name }}'
+          cat > "${ENV_NAME_FULL}.yml" <<'__HERE__'
+          name: ${{ inputs.env_name }}-full
+          channels:
+            - conda-forge
+          dependencies:
+            - cylc-flow=${{ inputs.cylc_flow_version }}
+            - cylc-uiserver-base=${{ inputs.cylc_uiserver_version }}
+            - cylc-rose=${{ inputs.cylc_rose_version }}
+            - metomi-rose=${{ inputs.metomi_rose_version }}
+            - python=${{ inputs.python_version }}
+            - cpython
+            - conda-pack
+            - 'numpy>=2'
+            - netCDF4
+            - pyyaml
+            - pytz
+            - sudospawner
+            - jupyterlab
+          __HERE__
+          cat "${ENV_NAME_FULL}.yml"
+
+      - name: build - full
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: ${{ inputs.env_name }}-full.yml
+          init-shell: bash
+          cache-environment: false
+          post-cleanup: 'all'
+
+      - name: export - full
+        run: |
+          mkdir -p "$ENV_DIR"
+          micromamba env export -n "$ENV_NAME_FULL" > "${ENV_DIR}/${ENV_NAME_FULL}.yml"
+
+      - name: extract core component versions
+        run: |
+          for package in \
+            cylc-flow-base \
+            cylc-uiserver-base \
+            cylc-rose \
+            metomi-rose-base \
+            python;
+          do
+            sed -n "/^ *- ${package}\b/p" "${ENV_DIR}/${ENV_NAME_FULL}.yml" > ".$package"
+          done
+
+      - name: define other envs
+        run: |
+          cat > "${ENV_NAME_CLIENT}.yml" <<__HERE__
+          name: ${{ inputs.env_name }}-client
+          channels:
+            - conda-forge
+          dependencies:
+          $(cat .cylc-flow-base)
+          $(cat .metomi-rose-base)
+          $(cat .python)
+            - conda-pack
+            - 'numpy>=2'
+            - cpython
+            - netCDF4
+            - pyyaml
+            - pytz
+          __HERE__
+          cat "${ENV_NAME_CLIENT}.yml"; echo
+
+          cat > "${ENV_NAME_ECMWF}.yml" <<__HERE__
+          name: ${{ inputs.env_name }}-ecmwf
+          channels:
+            - conda-forge
+          dependencies:
+          $(cat .cylc-flow-base)
+          $(cat .cylc-uiserver-base)
+          $(cat .cylc-rose)
+          $(cat .metomi-rose-base)
+          $(cat .python)
+            - cylc-flow
+            - metomi-rose
+            - 'numpy>=2'
+            - cpython
+            - netCDF4
+            - pyyaml
+            - pytz
+          __HERE__
+          cat "${ENV_NAME_ECMWF}.yml"; echo
+
+      - name: build & export other envs
+        run: |
+          for env_name in "$ENV_NAME_CLIENT" "$ENV_NAME_ECMWF"; do
+            micromamba env create -f "${env_name}.yml"
+            micromamba env export -n "${env_name}" > "${ENV_DIR}/${env_name}.yml"
+          done
 
       - name: push
         run: |
+          git add "metomi/etc/conda/"
+          git commit -m 'add env ${{ inputs.env_name }}'
           git push origin "$HEAD_BRANCH"
 
       - name: Create pull request
